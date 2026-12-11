@@ -1,0 +1,6 @@
+#!/bin/sh
+# Builds the release APK with the activation secret, which is not in git.
+cd "$(dirname "$0")" || exit 1
+secret="$HOME/Android/keys/kailasa-license.json"
+[ -f "$secret" ] || { echo "Missing $secret" >&2; exit 1; }
+exec flutter build apk --release --dart-define-from-file="$secret"

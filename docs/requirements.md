@@ -22,6 +22,16 @@ Today this takes either repeated menu edits in a timestamp app, or a second phot
 - Android 12 and newer (releases from the last 5 years).
 - Shipped as an APK to 2-3 users. Data stays on each phone.
 
+## Added in 1.2.0
+- Home screen with Take photo and Gallery tiles. The camera reopens after Save.
+- Text position: four corners or center, moved as one block, previewed before
+  saving and remembered.
+- Uses the phone's camera. Its own watermark must be turned off.
+- Activation key per phone, valid 30 calendar days, created from the terminal.
+  Gallery stays available after expiry.
+- Locks if the clock goes back, and refuses a photo if the phone clock differs
+  from the location time by more than 10 minutes.
+
 ## Not in version 1
 - Accounts, sync between users, reports.
 - Reading the weight from the scale. Possible later, offline, as a pre-fill to confirm.

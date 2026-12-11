@@ -19,7 +19,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Saved photos')),
+      appBar: AppBar(title: const Text('Gallery')),
       body: FutureBuilder(
         future: _photos,
         builder: (context, snapshot) {
@@ -48,8 +48,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute<void>(
-                    builder: (context) =>
-                        PhotoViewScreen(image: photo.image, title: photo.name),
+                    builder: (context) => PhotoViewScreen(
+                      title: photo.name,
+                      child: Image(image: photo.image, fit: BoxFit.contain),
+                    ),
                   ),
                 ),
                 child: Column(

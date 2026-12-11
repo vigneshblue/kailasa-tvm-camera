@@ -2,10 +2,26 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'stamp_text.dart';
+
 /// The previously entered items, each with the unit last used for it.
 class ItemStore {
   static const _key = 'items';
   static const _placeKey = 'place_name';
+  static const _positionKey = 'stamp_position';
+
+  Future<StampPosition> loadPosition() async {
+    final prefs = await SharedPreferences.getInstance();
+    final name = prefs.getString(_positionKey);
+    return StampPosition.values.asNameMap()[name] ?? StampPosition.bottomLeft;
+  }
+
+  Future<void> savePosition(StampPosition position) async {
+    await (await SharedPreferences.getInstance()).setString(
+      _positionKey,
+      position.name,
+    );
+  }
 
   /// The location name written on photos, or null if never changed.
   Future<String?> loadPlaceName() async =>

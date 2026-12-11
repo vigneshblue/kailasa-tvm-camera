@@ -6,22 +6,60 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 import 'package:image/image.dart' as img;
 
-/// Writes [lines] at the bottom of [photo] and returns a JPEG carrying [exif].
+import 'stamp_text.dart';
+
+/// Writes [lines] on [photo] and returns a JPEG carrying [exif].
 Future<Uint8List> stampPhoto(
   Uint8List photo,
   List<String> lines,
-  img.ExifData exif,
-) async {
+  img.ExifData exif, [
+  StampPosition position = StampPosition.bottomLeft,
+]) async {
   // The codec applies the camera's rotation tag.
   final codec = await ui.instantiateImageCodec(photo);
   final source = (await codec.getNextFrame()).image;
   final width = source.width;
   final height = source.height;
 
-  final fontSize = min(width, height) * 0.035;
+  final recorder = ui.PictureRecorder();
+  final canvas = ui.Canvas(recorder);
+  canvas.drawImage(source, Offset.zero, Paint());
+  paintStamp(
+    canvas,
+    Size(width.toDouble(), height.toDouble()),
+    lines,
+    position,
+  );
+
+  final picture = recorder.endRecording();
+  final stamped = await picture.toImage(width, height);
+  final pixels = await stamped.toByteData(format: ui.ImageByteFormat.rawRgba);
+  picture.dispose();
+  source.dispose();
+  stamped.dispose();
+  codec.dispose();
+
+  // Encoding is slow, so it runs off the UI thread.
+  return compute(_encodeJpeg, (pixels!.buffer, width, height, exif));
+}
+
+/// Draws the block of text on a photo of [size].
+void paintStamp(
+  Canvas canvas,
+  Size size,
+  List<String> lines,
+  StampPosition position,
+) {
+  final fontSize = min(size.width, size.height) * 0.035;
   final padding = fontSize * 0.8;
+  final width = size.width - padding * 2;
   final text = TextPainter(
     textDirection: ui.TextDirection.ltr,
+    textAlign: switch (position) {
+      StampPosition.topLeft || StampPosition.bottomLeft => TextAlign.left,
+      StampPosition.topRight || StampPosition.bottomRight => TextAlign.right,
+      StampPosition.center => TextAlign.center,
+    },
     text: TextSpan(
       // No background: a dark edge keeps white text readable on light items.
       style: TextStyle(
@@ -52,25 +90,16 @@ Future<Uint8List> stampPhoto(
         for (final line in lines.skip(1)) TextSpan(text: '\n$line'),
       ],
     ),
-  )..layout(maxWidth: width - padding * 2);
+  )..layout(minWidth: width, maxWidth: width);
 
-  final recorder = ui.PictureRecorder();
-  final canvas = ui.Canvas(recorder);
-  canvas.drawImage(source, Offset.zero, Paint());
-  final top = height - text.height - padding * 2;
-  text.paint(canvas, Offset(padding, top + padding));
-
-  final picture = recorder.endRecording();
-  final stamped = await picture.toImage(width, height);
-  final pixels = await stamped.toByteData(format: ui.ImageByteFormat.rawRgba);
+  final top = switch (position) {
+    StampPosition.topLeft || StampPosition.topRight => padding,
+    StampPosition.bottomLeft ||
+    StampPosition.bottomRight => size.height - text.height - padding,
+    StampPosition.center => (size.height - text.height) / 2,
+  };
+  text.paint(canvas, Offset(padding, top));
   text.dispose();
-  picture.dispose();
-  source.dispose();
-  stamped.dispose();
-  codec.dispose();
-
-  // Encoding is slow, so it runs off the UI thread.
-  return compute(_encodeJpeg, (pixels!.buffer, width, height, exif));
 }
 
 Uint8List _encodeJpeg((ByteBuffer, int, int, img.ExifData) args) {

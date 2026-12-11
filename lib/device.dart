@@ -1,7 +1,7 @@
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/painting.dart';
+import 'package:flutter/services.dart';
 import 'package:gal/gal.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
@@ -29,6 +29,11 @@ class SavedPhoto {
 /// The phone's camera, GPS and gallery. Tests replace this class.
 class Device {
   const Device();
+
+  Future<String> androidId() async {
+    const channel = MethodChannel('kailasa/phone');
+    return await channel.invokeMethod<String>('androidId') ?? '';
+  }
 
   /// Opens the camera. Returns null if the user backs out.
   Future<Photo?> takePhoto() async {
@@ -99,6 +104,7 @@ class Device {
       position.latitude,
       position.longitude,
       await _address(position),
+      position.timestamp.toLocal(),
     );
   }
 

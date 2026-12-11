@@ -2,9 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 /// One photo, full screen. Pinch to zoom and drag to move around.
 class PhotoViewScreen extends StatelessWidget {
-  const PhotoViewScreen({super.key, required this.image, this.title});
+  const PhotoViewScreen({super.key, required this.child, this.title});
 
-  final ImageProvider image;
+  final Widget child;
   final String? title;
 
   @override
@@ -14,9 +14,7 @@ class PhotoViewScreen extends StatelessWidget {
       appBar: AppBar(title: Text(title ?? 'Photo')),
       body: InteractiveViewer(
         maxScale: 8,
-        child: SizedBox.expand(
-          child: Image(image: image, fit: BoxFit.contain),
-        ),
+        child: SizedBox.expand(child: child),
       ),
     );
   }
