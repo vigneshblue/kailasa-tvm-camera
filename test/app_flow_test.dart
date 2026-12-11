@@ -5,8 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:intl/intl.dart';
 import 'package:kailasa_tvm_camera/device.dart';
-import 'package:kailasa_tvm_camera/license.dart';
-import 'package:kailasa_tvm_camera/license_key.dart';
 import 'package:kailasa_tvm_camera/main.dart';
 import 'package:kailasa_tvm_camera/stamp_preview.dart';
 import 'package:kailasa_tvm_camera/stamp_text.dart';
@@ -21,27 +19,17 @@ Uint8List whitePhoto() {
 
 final takenAt = DateTime.now().copyWith(millisecond: 0, microsecond: 0);
 
-const secret = 'test secret';
-const androidIdForTest = 'abc123';
-
-/// An app on a phone that already has a valid key.
-Future<CameraApp> activatedApp(WidgetTester tester, Device device) async {
+Future<CameraApp> startApp(WidgetTester tester, Device device) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = const Size(1080, 2400);
   addTearDown(tester.view.reset);
-  final license = License(secret: secret);
-  final code = phoneCodeFor(androidIdForTest);
-  await license.activate(code, makeKey(secret, code, DateTime.now()));
-  return CameraApp(device: device, license: license);
+  return CameraApp(device: device);
 }
 
 /// Gives one photo, then behaves as if the user backs out of the camera.
 class FakeDevice extends Device {
   final saved = <String, Uint8List>{};
   var _photos = 1;
-
-  @override
-  Future<String> androidId() async => androidIdForTest;
 
   @override
   Future<Photo?> takePhoto() async =>
@@ -71,18 +59,14 @@ void main() {
     tester,
   ) async {
     final device = FakeDevice();
-    await tester.pumpWidget(await activatedApp(tester, device));
+    await tester.pumpWidget(await startApp(tester, device));
     await tester.pumpAndSettle();
     // The camera does not open by itself.
     expect(find.text('Gallery'), findsOneWidget);
     await tester.tap(find.text('Take photo'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Add new item'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).last, 'Rice');
-    await tester.tap(find.text('Add'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).first, '25');
+    await tester.enterText(find.byType(TextField).at(0), 'Rice');
+    await tester.enterText(find.byType(TextField).at(1), '25 kg');
     expect(find.text('Kailasa Thiruvannamalai'), findsOneWidget);
     expect(find.text('Lat 12.500000, Long 79.250000'), findsOneWidget);
 
@@ -141,53 +125,27 @@ void main() {
       ], everyElement(greaterThan(240)));
     });
 
+    // A second, older photo to swipe to.
+    device.saved['Dal_20261210_090000'] = device.saved.values.single;
     await tester.tap(find.text('Gallery'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Rice_'), findsOneWidget);
+    await tester.tap(find.textContaining('Rice_'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 / 2'), findsOneWidget);
+    await tester.fling(find.byType(PageView), const Offset(-300, 0), 1000);
+    await tester.pumpAndSettle();
+    expect(find.text('2 / 2'), findsOneWidget);
+    await tester.fling(find.byType(PageView), const Offset(300, 0), 1000);
+    await tester.pumpAndSettle();
+    expect(find.text('1 / 2'), findsOneWidget);
   });
 
   testWidgets('does not take a location long after the photo', (tester) async {
-    await tester.pumpWidget(await activatedApp(tester, OldPhotoDevice()));
+    await tester.pumpWidget(await startApp(tester, OldPhotoDevice()));
     await tester.pumpAndSettle();
 
     expect(find.text('Retake'), findsOneWidget);
     expect(find.textContaining('Lat '), findsNothing);
-  });
-
-  testWidgets('asks for a key before photos can be taken', (tester) async {
-    SharedPreferences.setMockInitialValues({});
-    tester.view.physicalSize = const Size(1080, 2400);
-    addTearDown(tester.view.reset);
-    final device = FakeDevice();
-
-    await tester.pumpWidget(
-      CameraApp(
-        device: device,
-        license: License(secret: secret),
-      ),
-    );
-    await tester.pumpAndSettle();
-    final code = phoneCodeFor(androidIdForTest);
-    expect(find.text(code), findsOneWidget);
-    await tester.tap(find.text('Take photo'));
-    await tester.pumpAndSettle();
-    expect(find.text('Save'), findsNothing);
-
-    await tester.enterText(find.byType(TextField), 'AAAA-AAAA-AAAA');
-    await tester.tap(find.text('Activate'));
-    await tester.pumpAndSettle();
-    expect(find.text('This is not a key for this phone.'), findsOneWidget);
-
-    await tester.enterText(
-      find.byType(TextField),
-      makeKey(secret, code, DateTime.now()),
-    );
-    await tester.tap(find.text('Activate'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Active until'), findsOneWidget);
-    await tester.tap(find.text('Take photo'));
-    await tester.pumpAndSettle();
-    expect(find.text('Save'), findsOneWidget);
   });
 }
 

@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'device.dart';
-import 'photo_view_screen.dart';
+import 'gallery_viewer_screen.dart';
 
 /// The photos saved by this app, newest first.
 class HistoryScreen extends StatefulWidget {
@@ -48,9 +48,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute<void>(
-                    builder: (context) => PhotoViewScreen(
-                      title: photo.name,
-                      child: Image(image: photo.image, fit: BoxFit.contain),
+                    builder: (context) => GalleryViewerScreen(
+                      photos: photos,
+                      initialIndex: index,
                     ),
                   ),
                 ),

@@ -5,47 +5,40 @@ import 'package:material_ui/material_ui.dart';
 
 import 'device.dart';
 import 'history_screen.dart';
-import 'item_store.dart';
-import 'license.dart';
-import 'license_key.dart';
 import 'photo_metadata.dart';
 import 'photo_stamper.dart';
 import 'photo_view_screen.dart';
+import 'settings_store.dart';
 import 'stamp_preview.dart';
 import 'stamp_text.dart';
+import 'theme.dart';
 
-/// Shows the home tiles, or the details form once a photo is taken.
 /// Location is read after the photo. Later than this, the user may have moved.
 const _maxLocationDelay = Duration(minutes: 2);
 
+/// How far the phone's clock may differ from the location's time.
+const _clockTolerance = Duration(minutes: 10);
+
+/// Shows the home tiles, or the details form once a photo is taken.
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, required this.device, required this.license});
+  const HomeScreen({super.key, required this.device});
 
   final Device device;
-  final License license;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
-  final _store = ItemStore();
+class _HomeScreenState extends State<HomeScreen> {
+  final _store = SettingsStore();
+  final _item = TextEditingController();
   final _quantity = TextEditingController();
   final _placeName = TextEditingController(text: defaultPlaceName);
-  final _key = TextEditingController();
 
-  LicenseStatus? _license;
-  String _phoneCode = '';
-  String? _keyError;
-  bool _renewing = false;
   StampPosition _position = StampPosition.bottomLeft;
-
-  Map<String, String> _items = {};
   Photo? _photo;
   Place? _place;
   String? _locationError;
-  String? _item;
-  String _unit = units.first;
   bool _saving = false;
   bool _tooLate = false;
   bool _busy = true; // Starting up, or the camera is open.
@@ -53,49 +46,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
     _start();
   }
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
+    _item.dispose();
     _quantity.dispose();
     _placeName.dispose();
-    _key.dispose();
     super.dispose();
   }
 
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    // The date may have been changed while the app was in the background.
-    if (state == AppLifecycleState.resumed) _checkLicense();
-  }
-
-  Future<LicenseStatus> _checkLicense() async {
-    final status = await widget.license.check();
-    if (mounted) setState(() => _license = status);
-    return status;
-  }
-
   Future<void> _start() async {
-    final items = await _store.load();
     final placeName = await _store.loadPlaceName();
     final position = await _store.loadPosition();
-    var phoneCode = '';
-    try {
-      phoneCode = phoneCodeFor(await widget.device.androidId());
-    } catch (_) {
-      // Shown as unavailable.
-    }
     if (!mounted) return;
     setState(() {
-      _items = items;
       _placeName.text = placeName ?? defaultPlaceName;
       _position = position;
-      _phoneCode = phoneCode;
     });
-    final status = await _checkLicense();
     Photo? recovered;
     try {
       recovered = await widget.device.recoverPhoto();
@@ -104,29 +73,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
     if (!mounted) return;
     setState(() => _busy = false);
-    if (recovered != null && status.isActive) _use(recovered);
-  }
-
-  Future<void> _activate() async {
-    final error = await widget.license.activate(_phoneCode, _key.text);
-    if (!mounted) return;
-    setState(() {
-      _keyError = error;
-      if (error == null) {
-        _renewing = false;
-        _key.clear();
-      }
-    });
-    await _checkLicense();
+    if (recovered != null) _use(recovered);
   }
 
   Future<void> _capture() async {
     if (_busy) return;
     setState(() => _busy = true);
-    if (!(await _checkLicense()).isActive) {
-      if (mounted) setState(() => _busy = false);
-      return;
-    }
     try {
       final photo = await widget.device.takePhoto();
       if (photo != null && mounted) _use(photo);
@@ -144,7 +96,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void _use(Photo photo) {
     setState(() {
       _photo = photo;
-      _item = null;
+      _item.clear();
       _quantity.clear();
     });
     _locate();
@@ -179,7 +131,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (!mounted || !identical(photo, _photo)) return;
     final fixTime = place?.fixTime;
     if (fixTime != null &&
-        DateTime.now().difference(fixTime).abs() > clockTolerance) {
+        DateTime.now().difference(fixTime).abs() > _clockTolerance) {
       setState(() {
         _tooLate = true; // The photo's time is wrong, so it must be retaken.
         _locationError =
@@ -190,47 +142,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     setState(() {
       _place = place;
       _locationError = error;
-    });
-  }
-
-  Future<void> _addItem() async {
-    var typed = '';
-    final name = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('New item'),
-        content: TextField(
-          autofocus: true,
-          textCapitalization: TextCapitalization.sentences,
-          decoration: const InputDecoration(labelText: 'Item name'),
-          onChanged: (value) => typed = value,
-          onSubmitted: (value) => Navigator.pop(context, value),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, typed),
-            child: const Text('Add'),
-          ),
-        ],
-      ),
-    );
-    if (name == null || name.trim().isEmpty) return;
-    // An item already in the list keeps its own unit.
-    final lower = name.trim().toLowerCase();
-    final known = _items.keys.where((n) => n.toLowerCase() == lower);
-    final stored = known.isNotEmpty
-        ? known.first
-        : await _store.put(name, _unit);
-    final items = await _store.load();
-    if (!mounted) return;
-    setState(() {
-      _items = items;
-      _item = stored;
-      _unit = items[stored] ?? _unit;
     });
   }
 
@@ -254,34 +165,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     return answer ?? false;
   }
 
-  Future<void> _removeItem() async {
-    final name = _item!;
-    if (!await _confirm('Remove "$name" from the list?', 'Remove')) return;
-    await _store.remove(name);
-    final items = await _store.load();
-    if (!mounted) return;
-    setState(() {
-      _items = items;
-      _item = null;
-    });
-  }
-
   Future<void> _discard() async {
     if (!await _confirm('Discard this photo?', 'Discard')) return;
     if (mounted) setState(() => _photo = null);
   }
 
   Future<void> _save() async {
-    final item = _item;
-    if (item == null) return _tell('Pick an item.');
+    final item = _item.text.trim();
+    if (item.isEmpty) return _tell('Enter the item name.');
     final quantity = _quantity.text.trim();
-    if (quantity.isNotEmpty && parseQuantity(quantity) == null) {
-      return _tell('Enter the weight as a number, with a dot for decimals.');
-    }
     // Read everything now, so later changes cannot affect this save.
     final photo = _photo!;
     final place = _place!;
-    final unit = _unit;
     final placeName = _placeName.text.trim();
     final position = _position;
     FocusScope.of(context).unfocus();
@@ -296,7 +191,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         stampLines(
           item: item,
           quantity: quantity,
-          unit: unit,
           placeName: placeName,
           takenAt: photo.takenAt,
           place: place,
@@ -313,15 +207,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     var message = 'Saved: $item';
     try {
       await widget.device.keepCopy(jpeg, name);
-      await _store.put(item, unit);
       await _store.savePlaceName(placeName);
     } catch (_) {
       message = 'Saved to the gallery, but not to the app\'s own list.';
     }
-    final items = await _store.load();
     if (!mounted) return;
     setState(() {
-      _items = items;
       _photo = null;
       _saving = false;
     });
@@ -355,7 +246,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       },
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Kailasa TVM Camera'),
+          title: const Row(
+            children: [
+              Image(image: logo, width: 36, height: 36),
+              SizedBox(width: 8),
+              Flexible(child: Text('Kailasa TVM Camera')),
+            ],
+          ),
           actions: [
             if (photo != null)
               IconButton(
@@ -375,95 +272,40 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Widget _home() {
-    final active = _license?.isActive ?? false;
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        _tile(
-          Icons.camera_alt,
-          'Take photo',
-          active && !_busy ? _capture : null,
-        ),
+        const Image(image: logo, height: 160),
+        const SizedBox(height: 24),
+        _tile(Icons.camera_alt, 'Take photo', _busy ? null : _capture),
         const SizedBox(height: 16),
         _tile(Icons.photo_library, 'Gallery', _openHistory),
-        const SizedBox(height: 16),
-        if (_license != null) _licenseCard(_license!),
       ],
     );
   }
 
   Widget _tile(IconData icon, String label, VoidCallback? onTap) {
-    final theme = Theme.of(context);
-    final color = onTap == null ? theme.disabledColor : theme.primaryColor;
     return Card(
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: SizedBox(
-          height: 160,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, size: 64, color: color),
-              const SizedBox(height: 8),
-              Text(label, style: theme.textTheme.titleLarge),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _licenseCard(LicenseStatus status) {
-    final expires = status.expires;
-    final date = expires == null
-        ? ''
-        : DateFormat('dd MMM yyyy, hh:mm a').format(expires);
-    final endsSoon =
-        status.isActive &&
-        expires!.difference(DateTime.now()) < const Duration(days: 5);
-    final message = switch (status.state) {
-      LicenseState.none => 'Enter an activation key to take photos.',
-      LicenseState.expired => 'The key expired on $date. Enter a new one.',
-      LicenseState.clockWrong =>
-        'The phone date went backwards. Correct the date, or enter a new key.',
-      LicenseState.active =>
-        endsSoon ? 'The key ends soon: $date.' : 'Active until $date.',
-    };
-    final showEntry = !status.isActive || _renewing;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(message),
-            if (!showEntry)
-              TextButton(
-                onPressed: () => setState(() => _renewing = true),
-                child: const Text('Enter new key'),
-              ),
-            if (showEntry) ...[
-              const SizedBox(height: 12),
-              const Text('Send this phone code to get a key:'),
-              SelectableText(
-                _phoneCode.isEmpty ? 'Unavailable' : _phoneCode,
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
-              TextField(
-                controller: _key,
-                autocorrect: false,
-                textCapitalization: TextCapitalization.characters,
-                decoration: InputDecoration(
-                  labelText: 'Activation key',
-                  errorText: _keyError,
-                  errorMaxLines: 3,
+      child: Ink(
+        decoration: const BoxDecoration(gradient: brandGradient),
+        child: InkWell(
+          onTap: onTap,
+          child: SizedBox(
+            height: 140,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 56, color: Colors.white),
+                const SizedBox(height: 8),
+                Text(
+                  label,
+                  style: Theme.of(context).textTheme.titleLarge
+                      ?.copyWith(color: Colors.white),
                 ),
-              ),
-              const SizedBox(height: 8),
-              FilledButton(onPressed: _activate, child: const Text('Activate')),
-            ],
-          ],
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -485,67 +327,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ),
             // Redrawn as the typed details change.
             child: ListenableBuilder(
-              listenable: Listenable.merge([_quantity, _placeName]),
+              listenable: Listenable.merge([_item, _quantity, _placeName]),
               builder: (context, _) => _preview(photo),
             ),
           ),
         ),
         const Text('Tap the photo to zoom', textAlign: TextAlign.center),
         const SizedBox(height: 16),
-        Row(
-          children: [
-            Expanded(
-              child: DropdownButtonFormField<String>(
-                key: ValueKey('item-$_item-${_items.length}'),
-                initialValue: _item,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Item'),
-                items: [
-                  for (final name in _items.keys)
-                    DropdownMenuItem(value: name, child: Text(name)),
-                ],
-                onChanged: (name) => setState(() {
-                  _item = name;
-                  _unit = _items[name] ?? _unit;
-                }),
-              ),
-            ),
-            IconButton(
-              tooltip: 'Add new item',
-              icon: const Icon(Icons.add),
-              onPressed: _addItem,
-            ),
-            if (_item != null)
-              IconButton(
-                tooltip: 'Remove item from list',
-                icon: const Icon(Icons.playlist_remove),
-                onPressed: _removeItem,
-              ),
-          ],
+        TextField(
+          controller: _item,
+          textCapitalization: TextCapitalization.sentences,
+          textInputAction: TextInputAction.next,
+          decoration: const InputDecoration(labelText: 'Item name'),
         ),
-        Row(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: _quantity,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                decoration: const InputDecoration(
-                  labelText: 'Weight / quantity (optional)',
-                ),
-              ),
-            ),
-            const SizedBox(width: 16),
-            DropdownButton<String>(
-              value: _unit,
-              items: [
-                for (final unit in units)
-                  DropdownMenuItem(value: unit, child: Text(unit)),
-              ],
-              onChanged: (unit) => setState(() => _unit = unit!),
-            ),
-          ],
+        TextField(
+          controller: _quantity,
+          decoration: const InputDecoration(
+            labelText: 'Weight / quantity (optional)',
+            hintText: 'Such as 25 kg or 2 boxes',
+          ),
         ),
         TextField(
           controller: _placeName,
@@ -583,9 +383,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       photo: photo.bytes,
       position: _position,
       lines: stampLines(
-        item: _item ?? 'Item',
+        item: _item.text.trim().isEmpty ? 'Item' : _item.text,
         quantity: _quantity.text,
-        unit: _unit,
         placeName: _placeName.text,
         takenAt: photo.takenAt,
         place: _place,

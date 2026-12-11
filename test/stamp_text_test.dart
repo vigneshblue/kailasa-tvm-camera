@@ -8,8 +8,7 @@ void main() {
     expect(
       stampLines(
         item: 'Rice',
-        quantity: '25.5',
-        unit: 'kg',
+        quantity: '25.5 kg',
         placeName: defaultPlaceName,
         takenAt: takenAt,
         place: const Place(12.5, 79.25, 'Main Road, Town'),
@@ -27,28 +26,11 @@ void main() {
     final lines = stampLines(
       item: 'Broom',
       quantity: ' ',
-      unit: 'kg',
       placeName: ' ',
       takenAt: takenAt,
       place: const Place(1, 2),
     );
     expect(lines.first, 'Broom');
     expect(lines, hasLength(3));
-  });
-
-  test('accepts only numbers above zero as a weight', () {
-    expect(parseQuantity('1.25'), 1.25);
-    for (final bad in [
-      '',
-      'abc',
-      '1,500',
-      '1,25',
-      '0',
-      '-1',
-      'NaN',
-      'Infinity',
-    ]) {
-      expect(parseQuantity(bad), isNull, reason: bad);
-    }
   });
 }

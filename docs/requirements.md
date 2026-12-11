@@ -6,8 +6,6 @@ Today this takes either repeated menu edits in a timestamp app, or a second phot
 
 ## Version 1
 - Take the photo first, then enter details.
-- Pick the item from a dropdown of previously entered items, or add a new one.
-- Enter weight or quantity by hand. Units: kg, g, litre, pieces (assumed, to confirm).
 - Stamp item, weight, location name, date, time and GPS coordinates on the
   photo, as plain text with no background.
 - Location name is editable (default "Kailasa Thiruvannamalai"). Coordinates
@@ -27,10 +25,15 @@ Today this takes either repeated menu edits in a timestamp app, or a second phot
 - Text position: four corners or center, moved as one block, previewed before
   saving and remembered.
 - Uses the phone's camera. Its own watermark must be turned off.
-- Activation key per phone, valid 30 calendar days, created from the terminal.
-  Gallery stays available after expiry.
-- Locks if the clock goes back, and refuses a photo if the phone clock differs
-  from the location time by more than 10 minutes.
+- Refuses a photo if the phone clock differs from the location time by more
+  than 10 minutes.
+
+## Changed in 1.3.0
+- Activation keys removed.
+- Item name and weight (with its unit) are typed into plain text fields; the
+  item list and unit dropdown are removed.
+- Gallery photos can be swiped through and zoomed.
+- Orange and white theme and logo from ask.nithyananda.ai. Light only.
 
 ## Not in version 1
 - Accounts, sync between users, reports.
