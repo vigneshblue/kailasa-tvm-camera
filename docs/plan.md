@@ -4,8 +4,9 @@
 - Flutter, Android only for now.
 - Screens: camera, then details (photo preview, item, weight, unit, Save).
 - Item list stored on the phone.
-- Stamp drawn as a band at the bottom of the photo.
-- Without an address (no network), stamp the coordinates only.
+- Stamp drawn as outlined text at the bottom of the photo.
+- Time, GPS and address are also written to the photo metadata.
+- The app keeps a private copy of each saved photo for the history screen.
 
 ## Tasks
 - [x] Set up toolchain (JDK 17, Android SDK, current Flutter)

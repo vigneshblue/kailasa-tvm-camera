@@ -5,6 +5,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// The previously entered items, each with the unit last used for it.
 class ItemStore {
   static const _key = 'items';
+  static const _placeKey = 'place_name';
+
+  /// The location name written on photos, or null if never changed.
+  Future<String?> loadPlaceName() async =>
+      (await SharedPreferences.getInstance()).getString(_placeKey);
+
+  Future<void> savePlaceName(String name) async {
+    await (await SharedPreferences.getInstance()).setString(_placeKey, name);
+  }
 
   Future<Map<String, String>> load() async {
     final prefs = await SharedPreferences.getInstance();

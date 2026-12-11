@@ -1,12 +1,20 @@
+import 'dart:typed_data';
+
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'device.dart';
+import 'history_screen.dart';
 import 'item_store.dart';
+import 'photo_metadata.dart';
 import 'photo_stamper.dart';
+import 'photo_view_screen.dart';
 import 'stamp_text.dart';
 
 /// Shows a "Take photo" button, or the details form once a photo is taken.
+/// Location is read after the photo. Later than this, the user may have moved.
+const _maxLocationDelay = Duration(minutes: 2);
+
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.device});
 
@@ -19,6 +27,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   final _store = ItemStore();
   final _quantity = TextEditingController();
+  final _placeName = TextEditingController(text: defaultPlaceName);
 
   Map<String, String> _items = {};
   Photo? _photo;
@@ -27,6 +36,8 @@ class _HomeScreenState extends State<HomeScreen> {
   String? _item;
   String _unit = units.first;
   bool _saving = false;
+  bool _tooLate = false;
+  bool _busy = true; // Starting up, or the camera is open.
 
   @override
   void initState() {
@@ -37,25 +48,44 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     _quantity.dispose();
+    _placeName.dispose();
     super.dispose();
   }
 
   Future<void> _start() async {
     final items = await _store.load();
+    final placeName = await _store.loadPlaceName();
     if (!mounted) return;
-    setState(() => _items = items);
-    final recovered = await widget.device.recoverPhoto();
+    setState(() {
+      _items = items;
+      _placeName.text = placeName ?? defaultPlaceName;
+    });
+    Photo? recovered;
+    try {
+      recovered = await widget.device.recoverPhoto();
+    } catch (_) {
+      // Nothing to recover.
+    }
     if (!mounted) return;
+    setState(() => _busy = false);
     recovered == null ? await _capture() : _use(recovered);
   }
 
   Future<void> _capture() async {
+    if (_busy) return;
+    setState(() => _busy = true);
     try {
       final photo = await widget.device.takePhoto();
       if (photo != null && mounted) _use(photo);
     } catch (_) {
       _tell('Could not open the camera.');
     }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  Future<void> _retake() async {
+    setState(() => _photo = null);
+    await _capture();
   }
 
   void _use(Photo photo) {
@@ -72,7 +102,17 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() {
       _place = null;
       _locationError = null;
+      _tooLate =
+          photo != null &&
+          DateTime.now().difference(photo.takenAt) > _maxLocationDelay;
     });
+    if (_tooLate) {
+      setState(
+        () => _locationError =
+            'Too long since the photo was taken. Please take it again.',
+      );
+      return;
+    }
     Place? place;
     String? error;
     try {
@@ -116,12 +156,18 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
     if (name == null || name.trim().isEmpty) return;
-    final stored = await _store.put(name, _unit);
+    // An item already in the list keeps its own unit.
+    final lower = name.trim().toLowerCase();
+    final known = _items.keys.where((n) => n.toLowerCase() == lower);
+    final stored = known.isNotEmpty
+        ? known.first
+        : await _store.put(name, _unit);
     final items = await _store.load();
     if (!mounted) return;
     setState(() {
       _items = items;
       _item = stored;
+      _unit = items[stored] ?? _unit;
     });
   }
 
@@ -167,28 +213,45 @@ class _HomeScreenState extends State<HomeScreen> {
     if (item == null) return _tell('Pick an item.');
     final quantity = _quantity.text.trim();
     if (quantity.isNotEmpty && parseQuantity(quantity) == null) {
-      return _tell('Enter the weight as a number, or leave it empty.');
+      return _tell('Enter the weight as a number, with a dot for decimals.');
     }
+    // Read everything now, so later changes cannot affect this save.
     final photo = _photo!;
+    final place = _place!;
+    final unit = _unit;
+    final placeName = _placeName.text.trim();
+    FocusScope.of(context).unfocus();
     setState(() => _saving = true);
+    final time = DateFormat('yyyyMMdd_HHmmss').format(photo.takenAt);
+    final safeName = item.replaceAll(RegExp(r'[/\\:*?"<>|]'), '-');
+    final name = '${safeName}_$time';
+    final Uint8List jpeg;
     try {
-      final jpeg = await stampPhoto(
+      jpeg = await stampPhoto(
         photo.bytes,
         stampLines(
           item: item,
           quantity: quantity,
-          unit: _unit,
+          unit: unit,
+          placeName: placeName,
           takenAt: photo.takenAt,
-          place: _place!,
+          place: place,
         ),
+        photoMetadata(photo.takenAt, place),
       );
-      final time = DateFormat('yyyyMMdd_HHmmss').format(photo.takenAt);
-      final safeName = item.replaceAll(RegExp(r'[/\\:*?"<>|]'), '-');
-      await widget.device.saveToGallery(jpeg, '${safeName}_$time');
-      await _store.put(item, _unit);
+      await widget.device.saveToGallery(jpeg, name);
     } catch (_) {
       if (mounted) setState(() => _saving = false);
       return _tell('Could not save the photo. Try again.');
+    }
+    // The photo is in the gallery now, so a failure here must not say it isn't.
+    var message = 'Saved: $item';
+    try {
+      await widget.device.keepCopy(jpeg, name);
+      await _store.put(item, unit);
+      await _store.savePlaceName(placeName);
+    } catch (_) {
+      message = 'Saved to the gallery, but not to the app\'s own list.';
     }
     final items = await _store.load();
     if (!mounted) return;
@@ -197,8 +260,17 @@ class _HomeScreenState extends State<HomeScreen> {
       _photo = null;
       _saving = false;
     });
-    _tell('Saved: $item');
+    _tell(message);
     await _capture();
+  }
+
+  void _openHistory() {
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (context) => HistoryScreen(device: widget.device),
+      ),
+    );
   }
 
   void _tell(String message) {
@@ -220,6 +292,11 @@ class _HomeScreenState extends State<HomeScreen> {
         appBar: AppBar(
           title: const Text('Kailasa TVM Camera'),
           actions: [
+            IconButton(
+              tooltip: 'Saved photos',
+              icon: const Icon(Icons.photo_library_outlined),
+              onPressed: _saving ? null : _openHistory,
+            ),
             if (photo != null)
               IconButton(
                 tooltip: 'Discard photo',
@@ -234,10 +311,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: FilledButton.icon(
                     icon: const Icon(Icons.camera_alt),
                     label: const Text('Take photo'),
-                    onPressed: _capture,
+                    onPressed: _busy ? null : _capture,
                   ),
                 )
-              : _details(photo),
+              : AbsorbPointer(absorbing: _saving, child: _details(photo)),
         ),
       ),
     );
@@ -247,7 +324,17 @@ class _HomeScreenState extends State<HomeScreen> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Image.memory(photo.bytes, height: 240, fit: BoxFit.contain),
+        GestureDetector(
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (context) =>
+                  PhotoViewScreen(image: MemoryImage(photo.bytes)),
+            ),
+          ),
+          child: Image.memory(photo.bytes, height: 240, fit: BoxFit.contain),
+        ),
+        const Text('Tap the photo to zoom', textAlign: TextAlign.center),
         const SizedBox(height: 16),
         Row(
           children: [
@@ -304,6 +391,12 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ],
         ),
+        TextField(
+          controller: _placeName,
+          textCapitalization: TextCapitalization.words,
+          decoration: const InputDecoration(labelText: 'Location name'),
+          onChanged: _store.savePlaceName,
+        ),
         const SizedBox(height: 16),
         _locationStatus(),
         const SizedBox(height: 16),
@@ -322,11 +415,18 @@ class _HomeScreenState extends State<HomeScreen> {
       return Row(
         children: [
           Expanded(child: Text(_locationError!)),
-          TextButton(onPressed: _locate, child: const Text('Retry')),
+          TextButton(
+            onPressed: _tooLate ? _retake : _locate,
+            child: Text(_tooLate ? 'Retake' : 'Retry'),
+          ),
         ],
       );
     }
     if (place == null) return const Text('Getting location...');
-    return Text(place.address ?? 'Location found (no address)');
+    // Read only: the position always comes from the phone.
+    return Text(
+      'Lat ${place.latitude.toStringAsFixed(6)}, '
+      'Long ${place.longitude.toStringAsFixed(6)}',
+    );
   }
 }

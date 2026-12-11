@@ -6,8 +6,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 import 'package:image/image.dart' as img;
 
-/// Draws [lines] in a dark band at the bottom of [photo] and returns a JPEG.
-Future<Uint8List> stampPhoto(Uint8List photo, List<String> lines) async {
+/// Writes [lines] at the bottom of [photo] and returns a JPEG carrying [exif].
+Future<Uint8List> stampPhoto(
+  Uint8List photo,
+  List<String> lines,
+  img.ExifData exif,
+) async {
   // The codec applies the camera's rotation tag.
   final codec = await ui.instantiateImageCodec(photo);
   final source = (await codec.getNextFrame()).image;
@@ -19,7 +23,24 @@ Future<Uint8List> stampPhoto(Uint8List photo, List<String> lines) async {
   final text = TextPainter(
     textDirection: ui.TextDirection.ltr,
     text: TextSpan(
-      style: TextStyle(color: const Color(0xFFFFFFFF), fontSize: fontSize),
+      // No background: a dark edge keeps white text readable on light items.
+      style: TextStyle(
+        color: const Color(0xFFFFFFFF),
+        fontSize: fontSize,
+        shadows: [
+          for (final offset in const [
+            Offset(-1, -1),
+            Offset(1, -1),
+            Offset(-1, 1),
+            Offset(1, 1),
+          ])
+            Shadow(
+              color: const Color(0xFF000000),
+              offset: offset * (fontSize * 0.05),
+              blurRadius: fontSize * 0.08,
+            ),
+        ],
+      ),
       children: [
         TextSpan(
           text: lines.first,
@@ -37,10 +58,6 @@ Future<Uint8List> stampPhoto(Uint8List photo, List<String> lines) async {
   final canvas = ui.Canvas(recorder);
   canvas.drawImage(source, Offset.zero, Paint());
   final top = height - text.height - padding * 2;
-  canvas.drawRect(
-    Rect.fromLTRB(0, top, width.toDouble(), height.toDouble()),
-    Paint()..color = const Color(0x99000000),
-  );
   text.paint(canvas, Offset(padding, top + padding));
 
   final picture = recorder.endRecording();
@@ -53,18 +70,16 @@ Future<Uint8List> stampPhoto(Uint8List photo, List<String> lines) async {
   codec.dispose();
 
   // Encoding is slow, so it runs off the UI thread.
-  return compute(_encodeJpeg, (pixels!.buffer, width, height));
+  return compute(_encodeJpeg, (pixels!.buffer, width, height, exif));
 }
 
-Uint8List _encodeJpeg((ByteBuffer, int, int) args) {
-  final (pixels, width, height) = args;
-  return img.encodeJpg(
-    img.Image.fromBytes(
-      width: width,
-      height: height,
-      bytes: pixels,
-      numChannels: 4,
-    ),
-    quality: 90,
-  );
+Uint8List _encodeJpeg((ByteBuffer, int, int, img.ExifData) args) {
+  final (pixels, width, height, exif) = args;
+  final image = img.Image.fromBytes(
+    width: width,
+    height: height,
+    bytes: pixels,
+    numChannels: 4,
+  )..exif = exif;
+  return img.encodeJpg(image, quality: 90);
 }
