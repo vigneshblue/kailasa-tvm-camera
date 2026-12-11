@@ -14,7 +14,7 @@ class HistoryScreen extends StatefulWidget {
 }
 
 class _HistoryScreenState extends State<HistoryScreen> {
-  late final _photos = widget.device.savedPhotos();
+  late var _photos = widget.device.savedPhotos();
 
   @override
   Widget build(BuildContext context) {
@@ -45,15 +45,24 @@ class _HistoryScreenState extends State<HistoryScreen> {
             itemBuilder: (context, index) {
               final photo = photos[index];
               return InkWell(
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute<void>(
-                    builder: (context) => GalleryViewerScreen(
-                      photos: photos,
-                      initialIndex: index,
+                onTap: () async {
+                  await Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (context) => GalleryViewerScreen(
+                        device: widget.device,
+                        photos: photos,
+                        initialIndex: index,
+                      ),
                     ),
-                  ),
-                ),
+                  );
+                  // A photo may have been edited.
+                  if (mounted) {
+                    setState(() {
+                      _photos = widget.device.savedPhotos();
+                    });
+                  }
+                },
                 child: Column(
                   children: [
                     Expanded(

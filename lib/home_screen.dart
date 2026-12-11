@@ -1,13 +1,11 @@
 import 'dart:typed_data';
 
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'device.dart';
 import 'history_screen.dart';
-import 'photo_metadata.dart';
-import 'photo_stamper.dart';
 import 'photo_view_screen.dart';
+import 'saved_stamp.dart';
 import 'settings_store.dart';
 import 'stamp_preview.dart';
 import 'stamp_text.dart';
@@ -31,8 +29,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   final _store = SettingsStore();
-  final _item = TextEditingController();
-  final _quantity = TextEditingController();
+  final _itemDetails = TextEditingController();
   final _placeName = TextEditingController(text: defaultPlaceName);
 
   StampPosition _position = StampPosition.bottomLeft;
@@ -40,7 +37,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Place? _place;
   String? _locationError;
   bool _saving = false;
-  bool _tooLate = false;
+  bool _clockWrong = false;
   bool _busy = true; // Starting up, or the camera is open.
 
   @override
@@ -51,8 +48,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
-    _item.dispose();
-    _quantity.dispose();
+    _itemDetails.dispose();
     _placeName.dispose();
     super.dispose();
   }
@@ -96,8 +92,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void _use(Photo photo) {
     setState(() {
       _photo = photo;
-      _item.clear();
-      _quantity.clear();
+      _itemDetails.clear();
     });
     _locate();
   }
@@ -107,14 +102,14 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() {
       _place = null;
       _locationError = null;
-      _tooLate =
-          photo != null &&
-          DateTime.now().difference(photo.takenAt) > _maxLocationDelay;
+      _clockWrong = false;
     });
-    if (_tooLate) {
+    // A location read much later may not be where the photo was taken.
+    if (photo != null &&
+        DateTime.now().difference(photo.takenAt) > _maxLocationDelay) {
       setState(
         () => _locationError =
-            'Too long since the photo was taken. Please take it again.',
+            'Too long since the photo was taken to add the location.',
       );
       return;
     }
@@ -133,7 +128,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (fixTime != null &&
         DateTime.now().difference(fixTime).abs() > _clockTolerance) {
       setState(() {
-        _tooLate = true; // The photo's time is wrong, so it must be retaken.
+        _clockWrong = true; // The photo's time is wrong, so retake it.
         _locationError =
             'Phone date or time is wrong. Correct it, then retake the photo.';
       });
@@ -171,43 +166,39 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _save() async {
-    final item = _item.text.trim();
-    if (item.isEmpty) return _tell('Enter the item name.');
-    final quantity = _quantity.text.trim();
+    if (_place == null && _locationError == null) {
+      // Still looking for the location.
+      if (!await _confirm('Save without location?', 'Save')) return;
+      if (!mounted) return;
+    }
+    if (_clockWrong) return;
     // Read everything now, so later changes cannot affect this save.
     final photo = _photo!;
-    final place = _place!;
-    final placeName = _placeName.text.trim();
-    final position = _position;
+    final stamp = SavedStamp(
+      details: _itemDetails.text.trim(),
+      placeName: _placeName.text.trim(),
+      takenAt: photo.takenAt,
+      position: _position,
+      place: _place,
+    );
     FocusScope.of(context).unfocus();
     setState(() => _saving = true);
-    final time = DateFormat('yyyyMMdd_HHmmss').format(photo.takenAt);
-    final safeName = item.replaceAll(RegExp(r'[/\\:*?"<>|]'), '-');
-    final name = '${safeName}_$time';
+    final name = stamp.fileName;
     final Uint8List jpeg;
     try {
-      jpeg = await stampPhoto(
-        photo.bytes,
-        stampLines(
-          item: item,
-          quantity: quantity,
-          placeName: placeName,
-          takenAt: photo.takenAt,
-          place: place,
-        ),
-        photoMetadata(photo.takenAt, place),
-        position,
-      );
+      jpeg = await stamp.draw(photo.bytes);
       await widget.device.saveToGallery(jpeg, name);
     } catch (_) {
       if (mounted) setState(() => _saving = false);
       return _tell('Could not save the photo. Try again.');
     }
     // The photo is in the gallery now, so a failure here must not say it isn't.
-    var message = 'Saved: $item';
+    var message = stamp.details.isEmpty
+        ? 'Photo saved'
+        : 'Saved: ${stamp.details}';
     try {
-      await widget.device.keepCopy(jpeg, name);
-      await _store.savePlaceName(placeName);
+      await widget.device.keepCopy(jpeg, name, photo.bytes, stamp);
+      await _store.savePlaceName(stamp.placeName);
     } catch (_) {
       message = 'Saved to the gallery, but not to the app\'s own list.';
     }
@@ -327,7 +318,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             // Redrawn as the typed details change.
             child: ListenableBuilder(
-              listenable: Listenable.merge([_item, _quantity, _placeName]),
+              listenable: Listenable.merge([_itemDetails, _placeName]),
               builder: (context, _) => _preview(photo),
             ),
           ),
@@ -335,16 +326,11 @@ class _HomeScreenState extends State<HomeScreen> {
         const Text('Tap the photo to zoom', textAlign: TextAlign.center),
         const SizedBox(height: 16),
         TextField(
-          controller: _item,
+          controller: _itemDetails,
           textCapitalization: TextCapitalization.sentences,
-          textInputAction: TextInputAction.next,
-          decoration: const InputDecoration(labelText: 'Item name'),
-        ),
-        TextField(
-          controller: _quantity,
           decoration: const InputDecoration(
-            labelText: 'Weight / quantity (optional)',
-            hintText: 'Such as 25 kg or 2 boxes',
+            labelText: 'Item details (optional)',
+            hintText: 'Rice 25 kg',
           ),
         ),
         TextField(
@@ -372,7 +358,7 @@ class _HomeScreenState extends State<HomeScreen> {
         FilledButton.icon(
           icon: const Icon(Icons.save),
           label: Text(_saving ? 'Saving...' : 'Save'),
-          onPressed: _saving || _place == null ? null : _save,
+          onPressed: _saving || _clockWrong ? null : _save,
         ),
       ],
     );
@@ -383,8 +369,7 @@ class _HomeScreenState extends State<HomeScreen> {
       photo: photo.bytes,
       position: _position,
       lines: stampLines(
-        item: _item.text.trim().isEmpty ? 'Item' : _item.text,
-        quantity: _quantity.text,
+        details: _itemDetails.text,
         placeName: _placeName.text,
         takenAt: photo.takenAt,
         place: _place,
@@ -399,8 +384,8 @@ class _HomeScreenState extends State<HomeScreen> {
         children: [
           Expanded(child: Text(_locationError!)),
           TextButton(
-            onPressed: _tooLate ? _retake : _locate,
-            child: Text(_tooLate ? 'Retake' : 'Retry'),
+            onPressed: _clockWrong ? _retake : _locate,
+            child: Text(_clockWrong ? 'Retake' : 'Retry'),
           ),
         ],
       );

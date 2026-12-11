@@ -24,11 +24,12 @@ DateTime? captureTime(Uint8List jpeg) {
 }
 
 /// Metadata for a saved photo: capture time, GPS position and address.
-img.ExifData photoMetadata(DateTime takenAt, Place place) {
+img.ExifData photoMetadata(DateTime takenAt, Place? place) {
   final exif = img.ExifData();
   exif.exifIfd['DateTimeOriginal'] = img.IfdValueAscii(
     _exifTime.format(takenAt),
   );
+  if (place == null) return exif;
   final gps = exif.gpsIfd;
   gps[0x0001] = img.IfdValueAscii(place.latitude < 0 ? 'S' : 'N');
   gps[0x0002] = _degrees(place.latitude);

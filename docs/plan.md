@@ -2,11 +2,12 @@
 
 ## Design
 - Flutter, Android only for now.
-- Screens: camera, then details (photo preview, item, weight, Save).
+- Screens: camera, then details (photo preview, item details, Save).
 - Location name and text position are remembered on the phone.
 - Stamp drawn as outlined text at the bottom of the photo.
 - Time, GPS and address are also written to the photo metadata.
-- The app keeps a private copy of each saved photo for the history screen.
+- The app keeps each saved photo, a copy without text and its details, so the
+  Gallery can show and edit it.
 
 ## Tasks
 - [x] Set up toolchain (JDK 17, Android SDK, current Flutter)

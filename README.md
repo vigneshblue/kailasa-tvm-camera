@@ -1,7 +1,7 @@
 # kailasa-tvm-camera
 
 Android app (Android 12 and newer) for photo proof of received items: take a
-photo, type the item and weight, and save one stamped photo to the
+photo, type the item details, and save one stamped photo to the
 gallery, in the "Kailasa TVM" album.
 
 - [Requirements](docs/requirements.md)

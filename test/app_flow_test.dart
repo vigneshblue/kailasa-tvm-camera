@@ -6,6 +6,7 @@ import 'package:image/image.dart' as img;
 import 'package:intl/intl.dart';
 import 'package:kailasa_tvm_camera/device.dart';
 import 'package:kailasa_tvm_camera/main.dart';
+import 'package:kailasa_tvm_camera/saved_stamp.dart';
 import 'package:kailasa_tvm_camera/stamp_preview.dart';
 import 'package:kailasa_tvm_camera/stamp_text.dart';
 import 'package:material_ui/material_ui.dart';
@@ -45,12 +46,36 @@ class FakeDevice extends Device {
   Future<void> saveToGallery(Uint8List jpeg, String name) async =>
       saved[name] = jpeg;
 
+  final stamps = <String, SavedStamp>{};
+  final originals = <String, Uint8List>{};
+
   @override
-  Future<void> keepCopy(Uint8List jpeg, String name) async {}
+  Future<void> keepCopy(
+    Uint8List jpeg,
+    String name,
+    Uint8List original,
+    SavedStamp stamp,
+  ) async {
+    originals[name] = original;
+    stamps[name] = stamp;
+  }
+
+  @override
+  Future<Uint8List> originalPhoto(String name) async => originals[name]!;
+
+  @override
+  Future<void> removeCopy(String name) async {
+    originals.remove(name);
+    stamps.remove(name);
+  }
+
+  @override
+  Future<void> deleteFromGallery(String name) async => saved.remove(name);
 
   @override
   Future<List<SavedPhoto>> savedPhotos() async => [
-    for (final e in saved.entries) SavedPhoto(e.key, MemoryImage(e.value)),
+    for (final e in saved.entries)
+      SavedPhoto(e.key, MemoryImage(e.value), stamps[e.key]),
   ];
 }
 
@@ -65,8 +90,7 @@ void main() {
     expect(find.text('Gallery'), findsOneWidget);
     await tester.tap(find.text('Take photo'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).at(0), 'Rice');
-    await tester.enterText(find.byType(TextField).at(1), '25 kg');
+    await tester.enterText(find.byType(TextField).first, 'Rice 25 kg');
     expect(find.text('Kailasa Thiruvannamalai'), findsOneWidget);
     expect(find.text('Lat 12.500000, Long 79.250000'), findsOneWidget);
 
@@ -102,7 +126,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(device.saved.keys, [
-      'Rice_${DateFormat('yyyyMMdd_HHmmss').format(takenAt)}',
+      'Rice 25 kg_${DateFormat('yyyyMMdd_HHmmss').format(takenAt)}',
     ]);
     expect(find.text('Take photo'), findsOneWidget);
 
@@ -129,7 +153,7 @@ void main() {
     device.saved['Dal_20261210_090000'] = device.saved.values.single;
     await tester.tap(find.text('Gallery'));
     await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('Rice_'));
+    await tester.tap(find.textContaining('Rice 25 kg_'));
     await tester.pumpAndSettle();
     expect(find.text('1 / 2'), findsOneWidget);
     await tester.fling(find.byType(PageView), const Offset(-300, 0), 1000);
@@ -138,14 +162,44 @@ void main() {
     await tester.fling(find.byType(PageView), const Offset(300, 0), 1000);
     await tester.pumpAndSettle();
     expect(find.text('1 / 2'), findsOneWidget);
+
+    // Editing replaces the photo; the date stays the same.
+    await tester.tap(find.byTooltip('Edit'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField), 'Dal 5 kg');
+    final edited = 'Dal 5 kg_${DateFormat('yyyyMMdd_HHmmss').format(takenAt)}';
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Save'));
+      for (var i = 0; i < 100 && !device.saved.containsKey(edited); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        await tester.pump();
+      }
+    });
+    await tester.pumpAndSettle();
+    expect(find.text(edited), findsOneWidget);
+    expect(find.text('Photo updated'), findsOneWidget);
+    expect(device.saved.keys, isNot(contains(startsWith('Rice 25 kg_'))));
+    expect(device.stamps.keys, [edited]);
+    expect(device.stamps[edited]!.takenAt, takenAt);
   });
 
-  testWidgets('does not take a location long after the photo', (tester) async {
-    await tester.pumpWidget(await startApp(tester, OldPhotoDevice()));
+  testWidgets('saves without a location long after the photo', (tester) async {
+    final device = OldPhotoDevice();
+    await tester.pumpWidget(await startApp(tester, device));
     await tester.pumpAndSettle();
-
-    expect(find.text('Retake'), findsOneWidget);
+    expect(find.textContaining('Too long'), findsOneWidget);
     expect(find.textContaining('Lat '), findsNothing);
+
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Save'));
+      for (var i = 0; i < 100 && device.saved.isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        await tester.pump();
+      }
+    });
+    await tester.pumpAndSettle();
+    expect(device.saved.keys.single, startsWith('photo_'));
+    expect(device.stamps.values.single.place, isNull);
   });
 }
 

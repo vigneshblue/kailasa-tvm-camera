@@ -80,14 +80,15 @@ void paintStamp(
         ],
       ),
       children: [
-        TextSpan(
-          text: lines.first,
-          style: TextStyle(
-            fontSize: fontSize * 1.4,
-            fontWeight: FontWeight.bold,
+        if (lines.first.isNotEmpty)
+          TextSpan(
+            text: '${lines.first}\n',
+            style: TextStyle(
+              fontSize: fontSize * 1.4,
+              fontWeight: FontWeight.bold,
+            ),
           ),
-        ),
-        for (final line in lines.skip(1)) TextSpan(text: '\n$line'),
+        TextSpan(text: lines.skip(1).join('\n')),
       ],
     ),
   )..layout(minWidth: width, maxWidth: width);

@@ -25,8 +25,8 @@ Today this takes either repeated menu edits in a timestamp app, or a second phot
 - Text position: four corners or center, moved as one block, previewed before
   saving and remembered.
 - Uses the phone's camera. Its own watermark must be turned off.
-- Refuses a photo if the phone clock differs from the location time by more
-  than 10 minutes.
+- When a location is read, refuses the photo if the phone clock differs from
+  its time by more than 10 minutes.
 
 ## Changed in 1.3.0
 - Activation keys removed.
@@ -34,6 +34,13 @@ Today this takes either repeated menu edits in a timestamp app, or a second phot
   item list and unit dropdown are removed.
 - Gallery photos can be swiped through and zoomed.
 - Orange and white theme and logo from ask.nithyananda.ai. Light only.
+
+## Changed in 1.4.0
+- One optional "Item details" field replaces item name and weight.
+- Item details of a saved photo can be edited. The corrected photo replaces the
+  old one; date, time and location do not change.
+- A photo can be saved without a location. This replaces the earlier rules that
+  required a location or a retake after 2 minutes.
 
 ## Not in version 1
 - Accounts, sync between users, reports.
