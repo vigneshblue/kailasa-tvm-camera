@@ -4,18 +4,26 @@ import 'package:kailasa_tvm_camera/photo_metadata.dart';
 import 'package:kailasa_tvm_camera/stamp_text.dart';
 
 void main() {
-  test('stores capture time, position and address in the photo', () {
-    final takenAt = DateTime(2026, 12, 11, 15, 4, 5);
-    final image = img.Image(width: 8, height: 8)
-      ..exif = photoMetadata(takenAt, const Place(12.5, 79.25, 'Main Road'));
-    final jpeg = img.encodeJpg(image);
+  final takenAt = DateTime(2026, 12, 11, 15, 4, 5);
 
-    expect(captureTime(jpeg), takenAt);
-    final exif = img.decodeJpgExif(jpeg)!;
-    expect(exif.imageIfd['ImageDescription'].toString(), 'Main Road');
-    expect(exif.gpsIfd[1].toString(), 'N');
-    final latitude = exif.gpsIfd[2]!;
-    expect([for (var i = 0; i < 3; i++) latitude.toDouble(i)], [12, 30, 0]);
+  test('describes capture time, position and address', () {
+    expect(photoTags(takenAt, const Place(12.5, -79.25, 'Main Road')), {
+      'DateTimeOriginal': '2026:12:11 15:04:05',
+      'GPSLatitudeRef': 'N',
+      'GPSLatitude': '12/1,30/1,0/100',
+      'GPSLongitudeRef': 'W',
+      'GPSLongitude': '79/1,15/1,0/100',
+      'ImageDescription': 'Main Road',
+    });
+    expect(photoTags(takenAt, null).keys, ['DateTimeOriginal']);
+  });
+
+  test('reads the capture time of a camera photo', () {
+    final image = img.Image(width: 8, height: 8);
+    image.exif.exifIfd['DateTimeOriginal'] = img.IfdValueAscii(
+      '2026:12:11 15:04:05',
+    );
+    expect(captureTime(img.encodeJpg(image)), takenAt);
   });
 
   test('has no capture time for a photo without metadata', () {

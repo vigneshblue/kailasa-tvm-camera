@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:image/image.dart' as img;
@@ -23,34 +22,22 @@ DateTime? captureTime(Uint8List jpeg) {
   }
 }
 
-/// Metadata for a saved photo: capture time, GPS position and address.
-img.ExifData photoMetadata(DateTime takenAt, Place? place) {
-  final exif = img.ExifData();
-  exif.exifIfd['DateTimeOriginal'] = img.IfdValueAscii(
-    _exifTime.format(takenAt),
-  );
-  if (place == null) return exif;
-  final gps = exif.gpsIfd;
-  gps[0x0001] = img.IfdValueAscii(place.latitude < 0 ? 'S' : 'N');
-  gps[0x0002] = _degrees(place.latitude);
-  gps[0x0003] = img.IfdValueAscii(place.longitude < 0 ? 'W' : 'E');
-  gps[0x0004] = _degrees(place.longitude);
-  final address = place.address;
-  if (address != null) {
-    // Stored as UTF-8 bytes, so non-English letters survive.
-    exif.imageIfd['ImageDescription'] = img.IfdValueAscii(
-      String.fromCharCodes(utf8.encode(address)),
-    );
-  }
-  return exif;
-}
+/// Metadata for a saved photo, as Android's ExifInterface names and values:
+/// capture time, GPS position and address.
+Map<String, String> photoTags(DateTime takenAt, Place? place) => {
+  'DateTimeOriginal': _exifTime.format(takenAt),
+  if (place != null) ...{
+    'GPSLatitudeRef': place.latitude < 0 ? 'S' : 'N',
+    'GPSLatitude': _degrees(place.latitude),
+    'GPSLongitudeRef': place.longitude < 0 ? 'W' : 'E',
+    'GPSLongitude': _degrees(place.longitude),
+    if (place.address != null) 'ImageDescription': place.address!,
+  },
+};
 
-/// EXIF stores a coordinate as degrees, minutes and seconds.
-img.IfdValueRational _degrees(double value) {
+/// EXIF writes a coordinate as degrees, minutes and seconds.
+String _degrees(double value) {
   final hundredths = (value.abs() * 360000).round();
-  return img.IfdValueRational.list([
-    img.Rational(hundredths ~/ 360000, 1),
-    img.Rational(hundredths % 360000 ~/ 6000, 1),
-    img.Rational(hundredths % 6000, 100),
-  ]);
+  return '${hundredths ~/ 360000}/1,${hundredths % 360000 ~/ 6000}/1,'
+      '${hundredths % 6000}/100';
 }

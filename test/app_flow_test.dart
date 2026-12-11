@@ -6,6 +6,7 @@ import 'package:image/image.dart' as img;
 import 'package:intl/intl.dart';
 import 'package:kailasa_tvm_camera/device.dart';
 import 'package:kailasa_tvm_camera/main.dart';
+import 'package:kailasa_tvm_camera/photo_stamper.dart';
 import 'package:kailasa_tvm_camera/saved_stamp.dart';
 import 'package:kailasa_tvm_camera/stamp_preview.dart';
 import 'package:kailasa_tvm_camera/stamp_text.dart';
@@ -48,6 +49,24 @@ class FakeDevice extends Device {
 
   final stamps = <String, SavedStamp>{};
   final originals = <String, Uint8List>{};
+
+  /// Does in Dart what Android does on the phone.
+  @override
+  Future<Uint8List> stampPhoto(
+    Uint8List photo,
+    List<String> lines,
+    StampPosition position,
+    Map<String, String> tags,
+  ) async {
+    final image = img.decodeJpg(photo)!;
+    final overlay = await renderStampOverlay(
+      Size(image.width.toDouble(), image.height.toDouble()),
+      lines,
+      position,
+    );
+    img.compositeImage(image, img.decodePng(overlay.png)!, dstY: overlay.top);
+    return img.encodeJpg(image);
+  }
 
   @override
   Future<void> keepCopy(

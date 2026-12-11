@@ -81,7 +81,7 @@ class _GalleryViewerScreenState extends State<GalleryViewerScreen> {
     if (name == old.name) name = '${name}_2';
     try {
       final original = await widget.device.originalPhoto(old.name);
-      final jpeg = await edited.draw(original);
+      final jpeg = await edited.draw(widget.device, original);
       await widget.device.saveToGallery(jpeg, name);
       await widget.device.keepCopy(jpeg, name, original, edited);
       await widget.device.removeCopy(old.name);
@@ -150,7 +150,16 @@ class _GalleryViewerScreenState extends State<GalleryViewerScreen> {
             panEnabled: _zoomed,
             maxScale: 8,
             child: SizedBox.expand(
-              child: Image(image: _photos[index].image, fit: BoxFit.contain),
+              child: Image(
+                // Enough to zoom into, without filling the memory.
+                image: ResizeImage(
+                  _photos[index].image,
+                  width: 3000,
+                  height: 3000,
+                  policy: ResizeImagePolicy.fit,
+                ),
+                fit: BoxFit.contain,
+              ),
             ),
           ),
         ),

@@ -33,7 +33,16 @@ class _StampPreviewState extends State<StampPreview> {
   }
 
   Future<void> _decode() async {
-    final codec = await ui.instantiateImageCodec(widget.photo);
+    // The preview does not need every pixel of the full photo.
+    final codec = await ui.instantiateImageCodecWithSize(
+      await ui.ImmutableBuffer.fromUint8List(widget.photo),
+      getTargetSize: (width, height) => width > 3000 || height > 3000
+          ? ui.TargetImageSize(
+              width: width >= height ? 3000 : null,
+              height: height > width ? 3000 : null,
+            )
+          : const ui.TargetImageSize(),
+    );
     final image = (await codec.getNextFrame()).image;
     codec.dispose();
     if (!mounted) return image.dispose();

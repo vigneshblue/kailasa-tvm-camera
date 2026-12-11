@@ -2,50 +2,51 @@ import 'dart:math';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
-import 'package:image/image.dart' as img;
 
 import 'stamp_text.dart';
 
-/// Writes [lines] on [photo] and returns a JPEG carrying [exif].
-Future<Uint8List> stampPhoto(
-  Uint8List photo,
+/// The text alone, as a transparent PNG to lay over a photo. It is as wide as
+/// the photo and starts [top] pixels down, so only the text needs memory.
+Future<({Uint8List png, int top})> renderStampOverlay(
+  Size size,
   List<String> lines,
-  img.ExifData exif, [
-  StampPosition position = StampPosition.bottomLeft,
-]) async {
-  // The codec applies the camera's rotation tag.
-  final codec = await ui.instantiateImageCodec(photo);
-  final source = (await codec.getNextFrame()).image;
-  final width = source.width;
-  final height = source.height;
+  StampPosition position,
+) async {
+  final (text, offset, fontSize) = _layout(size, lines, position);
+  final margin = fontSize * 0.3; // Room for the dark edge.
+  final top = max(0, (offset.dy - margin).floor());
+  final bottom = min(
+    size.height.toInt(),
+    (offset.dy + text.height + margin).ceil(),
+  );
 
   final recorder = ui.PictureRecorder();
   final canvas = ui.Canvas(recorder);
-  canvas.drawImage(source, Offset.zero, Paint());
-  paintStamp(
-    canvas,
-    Size(width.toDouble(), height.toDouble()),
-    lines,
-    position,
-  );
-
+  text.paint(canvas, offset.translate(0, -top.toDouble()));
+  text.dispose();
   final picture = recorder.endRecording();
-  final stamped = await picture.toImage(width, height);
-  final pixels = await stamped.toByteData(format: ui.ImageByteFormat.rawRgba);
+  final image = await picture.toImage(size.width.toInt(), bottom - top);
+  final png = await image.toByteData(format: ui.ImageByteFormat.png);
   picture.dispose();
-  source.dispose();
-  stamped.dispose();
-  codec.dispose();
-
-  // Encoding is slow, so it runs off the UI thread.
-  return compute(_encodeJpeg, (pixels!.buffer, width, height, exif));
+  image.dispose();
+  return (png: png!.buffer.asUint8List(), top: top);
 }
 
 /// Draws the block of text on a photo of [size].
 void paintStamp(
   Canvas canvas,
+  Size size,
+  List<String> lines,
+  StampPosition position,
+) {
+  final (text, offset, _) = _layout(size, lines, position);
+  text.paint(canvas, offset);
+  text.dispose();
+}
+
+/// The laid out text, where it goes on the photo, and its font size.
+(TextPainter, Offset, double) _layout(
   Size size,
   List<String> lines,
   StampPosition position,
@@ -99,17 +100,5 @@ void paintStamp(
     StampPosition.bottomRight => size.height - text.height - padding,
     StampPosition.center => (size.height - text.height) / 2,
   };
-  text.paint(canvas, Offset(padding, top));
-  text.dispose();
-}
-
-Uint8List _encodeJpeg((ByteBuffer, int, int, img.ExifData) args) {
-  final (pixels, width, height, exif) = args;
-  final image = img.Image.fromBytes(
-    width: width,
-    height: height,
-    bytes: pixels,
-    numChannels: 4,
-  )..exif = exif;
-  return img.encodeJpg(image, quality: 90);
+  return (text, Offset(padding, top), fontSize);
 }

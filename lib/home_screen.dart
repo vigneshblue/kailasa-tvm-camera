@@ -186,7 +186,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final name = stamp.fileName;
     final Uint8List jpeg;
     try {
-      jpeg = await stamp.draw(photo.bytes);
+      jpeg = await stamp.draw(widget.device, photo.bytes);
       await widget.device.saveToGallery(jpeg, name);
     } catch (_) {
       if (mounted) setState(() => _saving = false);

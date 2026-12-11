@@ -2,8 +2,8 @@ import 'dart:typed_data';
 
 import 'package:intl/intl.dart';
 
+import 'device.dart';
 import 'photo_metadata.dart';
-import 'photo_stamper.dart';
 import 'stamp_text.dart';
 
 /// Everything written on a photo, kept so the item details can be edited.
@@ -68,15 +68,16 @@ class SavedStamp {
   }
 
   /// Writes these details on [original], a photo without any text.
-  Future<Uint8List> draw(Uint8List original) => stampPhoto(
-    original,
-    stampLines(
-      details: details,
-      placeName: placeName,
-      takenAt: takenAt,
-      place: place,
-    ),
-    photoMetadata(takenAt, place),
-    position,
-  );
+  Future<Uint8List> draw(Device device, Uint8List original) =>
+      device.stampPhoto(
+        original,
+        stampLines(
+          details: details,
+          placeName: placeName,
+          takenAt: takenAt,
+          place: place,
+        ),
+        position,
+        photoTags(takenAt, place),
+      );
 }

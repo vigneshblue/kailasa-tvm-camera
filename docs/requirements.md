@@ -42,6 +42,10 @@ Today this takes either repeated menu edits in a timestamp app, or a second phot
 - A photo can be saved without a location. This replaces the earlier rules that
   required a location or a retake after 2 minutes.
 
+## Changed in 1.4.2
+- Photos keep the camera's full resolution. The text is added by Android on the
+  original, to keep its colour profile and HDR data, and saved once.
+
 ## Not in version 1
 - Accounts, sync between users, reports.
 - Reading the weight from the scale. Possible later, offline, as a pre-fill to confirm.

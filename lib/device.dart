@@ -10,6 +10,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'photo_metadata.dart';
+import 'photo_stamper.dart';
 import 'saved_stamp.dart';
 import 'stamp_text.dart';
 
@@ -35,19 +36,10 @@ class SavedPhoto {
 class Device {
   const Device();
 
-  Future<String> androidId() async {
-    const channel = MethodChannel('kailasa/phone');
-    return await channel.invokeMethod<String>('androidId') ?? '';
-  }
-
   /// Opens the camera. Returns null if the user backs out.
   Future<Photo?> takePhoto() async {
-    final file = await ImagePicker().pickImage(
-      source: ImageSource.camera,
-      maxWidth: 2400,
-      maxHeight: 2400,
-      imageQuality: 92,
-    );
+    // No size or quality limit, so the camera's own file is returned.
+    final file = await ImagePicker().pickImage(source: ImageSource.camera);
     if (file == null) return null;
     final bytes = await file.readAsBytes();
     return Photo(bytes, captureTime(bytes) ?? DateTime.now());
@@ -138,6 +130,30 @@ class Device {
 
   Future<void> saveToGallery(Uint8List jpeg, String name) =>
       Gal.putImageBytes(jpeg, name: name, album: 'Kailasa TVM');
+
+  /// Writes [lines] on [photo] and returns a JPEG carrying [tags]. Android does
+  /// the work on the original, which keeps its size, colour profile and HDR.
+  Future<Uint8List> stampPhoto(
+    Uint8List photo,
+    List<String> lines,
+    StampPosition position,
+    Map<String, String> tags,
+  ) async {
+    const channel = MethodChannel('kailasa/gallery');
+    final size = await channel.invokeListMethod<int>('size', {'photo': photo});
+    final overlay = await renderStampOverlay(
+      Size(size![0].toDouble(), size[1].toDouble()),
+      lines,
+      position,
+    );
+    final jpeg = await channel.invokeMethod<Uint8List>('stamp', {
+      'photo': photo,
+      'overlay': overlay.png,
+      'top': overlay.top,
+      'tags': tags,
+    });
+    return jpeg!;
+  }
 
   /// Removes this app's own photo from the phone's gallery.
   Future<void> deleteFromGallery(String name) async {
