@@ -27,4 +27,4 @@ Both are set with `flutter config --jdk-dir` and `--android-sdk`.
 Release builds are signed with `~/Android/keys/kailasa-tvm.jks`. Its password
 is in `android/key.properties`. Neither is in git. **Back up both**: without
 them, a new version cannot be installed over the old one, and users would have
-to uninstall first, losing their item list.
+to uninstall first, losing their settings and the in-app gallery.

@@ -40,4 +40,3 @@ Today this takes either repeated menu edits in a timestamp app, or a second phot
 - Reading the weight from the scale. Possible later, offline, as a pre-fill to confirm.
 
 ## Open
-- Starting item list.
