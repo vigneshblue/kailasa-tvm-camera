@@ -8,13 +8,14 @@
 - Without an address (no network), stamp the coordinates only.
 
 ## Tasks
-- [ ] Set up toolchain (JDK 17, Android SDK, current Flutter)
-- [ ] Create the Flutter project
-- [ ] Camera capture with time and location
-- [ ] Details screen and saved item list
-- [ ] Stamp the photo and save to gallery
-- [ ] Tests for stamp text and item list
-- [ ] Build APK and try it on a real phone
+- [x] Set up toolchain (JDK 17, Android SDK, current Flutter)
+- [x] Create the Flutter project
+- [x] Camera capture with time and location
+- [x] Details screen and saved item list
+- [x] Stamp the photo and save to gallery
+- [x] Tests for stamp text and item list
+- [x] Build APK
+- [ ] Try it on a real phone
 
 ## Process
 One task at a time: build, test, commit.
